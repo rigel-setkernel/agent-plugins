@@ -17,7 +17,7 @@ from `main`; every merge needs Raghav's code-owner approval.
 | `managed/settings.base.json` | Hand-edited part of the server-managed settings: the org `permissions.deny` list, the marketplace, the enabled plugin, org-only hooks (`allowManagedHooksOnly`), merging with the VMs' policy file (`managedSourcesBehavior: "merge"`), login, update and retention policy, and the Claude Code telemetry `env` (metrics, events and traces by OTLP to sk-obs02's collector, which feeds OpenObserve; content redacted; setkernel/hq#90). |
 | `managed/settings.json` | Generated. The draft JSON Raghav pastes into the Claude org console (server-managed settings). |
 | `bin/generate` | The generator (POSIX sh + `jq`). |
-| `policy/versions.json` | **The one source of the org version holds** (Node, TypeScript, PHPCS, …). |
+| `policy/versions.json` | **The one source of the org version holds** (TypeScript, PHPCS, …). |
 | `plugins/setkernel/policy/holds.md` | Generated. The holds as text; the plugin's SessionStart hook prints it into every Claude session. |
 | `bin/dependabot-policy` | Writes the holds into a repo's `.github/dependabot.yml` (`--check` for drift; `crosses` tells whether a version crosses a hold). Python 3, standard library only. |
 | `tests/run.sh` | Tests for the generator, the session hook, the verify gate, the D1 guard, the request-review skill and `bin/dependabot-policy`. |
@@ -127,9 +127,9 @@ triage access and push through the broker.
 
 ## Version holds
 
-Some versions are held back org-wide until Raghav has tested the next one: Node and `@types/node`
-stay on 24 until Node 26 is LTS, TypeScript stays on 6.0.x while Svelte, Astro and typescript-eslint
-reject 7, PHPCS stays on 3.x for WPCS. Each hold in `policy/versions.json` says what is held, why
+Some versions are held back org-wide until Raghav has tested the next one: TypeScript stays on
+6.0.x while Svelte, Astro and typescript-eslint reject 7, PHPCS stays on 3.x for WPCS. (The Node 24
+hold was lifted on 2026-11-24, #85.) Each hold in `policy/versions.json` says what is held, why
 (with evidence), what lifts it, and the Dependabot `ignore` entries per ecosystem. Repo-specific pins
 (for example an Expo-pinned set) stay in that repo's own config. Plan: setkernel/hq#87.
 
@@ -164,6 +164,8 @@ canaried on one VM before it reaches every seat.
 
 - On Stop it runs `make check` (or `SETKERNEL_VERIFY_CMD`) and, while it fails, blocks with the
   failing steps and their last output lines as the reason. No `check` target: nothing to gate.
+  No `make` on the machine and no `SETKERNEL_VERIFY_CMD`: the check is not run, and the run
+  stops with a note saying so.
 - It blocks at most `SETKERNEL_VERIFY_GATE_MAX` times (3) in a row, then lets the run stop and
   shows the failure; a green check resets the count.
 - It skips read-only runs: plan mode, the `explorer`, `reviewer`, `Explore` and `Plan` agents, and a
