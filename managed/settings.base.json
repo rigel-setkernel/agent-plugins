@@ -255,6 +255,7 @@
   "syncClaudeAiPlugins": false,
   "cleanupPeriodDays": 365,
   "enableAllProjectMcpServers": false,
+  "allowManagedMcpServersOnly": true,
   "allowedMcpServers": [
     { "serverName": "svelte" },
     { "serverUrl": "https://mcp.better-auth.com/*" },

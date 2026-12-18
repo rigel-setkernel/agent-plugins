@@ -256,6 +256,7 @@
   "syncClaudeAiPlugins": false,
   "cleanupPeriodDays": 365,
   "enableAllProjectMcpServers": false,
+  "allowManagedMcpServersOnly": true,
   "allowedMcpServers": [
     {
       "serverName": "svelte"

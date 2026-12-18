@@ -94,8 +94,8 @@ Rules that match command text are a speed bump. The OS sandbox is a wall, so eve
   `autoAllowBashIfSandboxed` runs sandboxed commands without a prompt, because the sandbox bounds them.
   `allowUnsandboxedCommands` lets a command that needs to run outside the sandbox ask first, through the normal
   permission prompt. Nothing runs outside it without asking.
-- **`sandbox.network.allowedDomains`**: sandboxed commands reach only GitHub, the package registries (npm, PyPI,
-  crates.io, Go, Packagist), Infisical, the OTel collector, Cloudflare's API, Anthropic and the two docs MCP hosts.
+- **`sandbox.network.allowedDomains`**: sandboxed commands reach only GitHub, the package registries (npm, Yarn,
+  PyPI, crates.io, Go, Packagist), Infisical, the OTel collector, Cloudflare's API, Anthropic and the two docs MCP hosts.
   A command that needs another host prompts for it.
 - **`sandbox.filesystem.denyRead`**: sandboxed commands can't read SSH keys or the cloud CLIs' credentials (`~/.ssh`,
   `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.kube`, `~/.gnupg`, `~/.docker/config.json`). `gh` keeps `~/.config/gh`, so git's `gh` credential helper
@@ -109,6 +109,8 @@ Rules that match command text are a speed bump. The OS sandbox is a wall, so eve
 - **`allowedMcpServers`**: only the listed MCP servers load: Svelte's plugin server (`svelte`) and the plugin's
   Better Auth and Cloudflare docs servers, by URL. A server someone adds with `claude mcp add` or a repo's
   `.mcp.json` does not load. This guards against a poisoned or swapped tool server.
+  `allowManagedMcpServersOnly` reads the allowlist only from these managed settings, so a person's or a repo's own
+  `allowedMcpServers` can't add a server to it.
 
 **What changes for people:** Bash commands that stay in the repo and on the hosts above no longer prompt. A command
 that reaches another host, or a file outside the sandbox's reach, prompts or fails. Your own allow rules and

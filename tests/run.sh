@@ -103,6 +103,7 @@ expect 0 "true" "the network allowlist names GitHub, npm, Infisical, OTel, Cloud
 expect 0 "true" "the sandbox denies reading ~/.ssh" -- settings_key '.sandbox.filesystem.denyRead | index("~/.ssh") != null'
 expect 0 "true" "the plugin's docs MCP servers are on allowedMcpServers" -- \
   jq -e --slurpfile s "$root/managed/settings.json" '[.mcpServers[].url] | all(. as $u | $s[0].allowedMcpServers | any(.serverUrl as $p | $p and ($u | test("^" + ($p | gsub("[.]"; "\\.") | gsub("[*]"; ".*")) + "$"))))' "$root/plugins/setkernel/.mcp.json"
+expect 0 "true" "only the managed allowedMcpServers apply" -- settings_key '.allowManagedMcpServersOnly == true'
 expect 0 "true" "Svelte's plugin server is on allowedMcpServers" -- settings_key '.allowedMcpServers | any(.serverName == "svelte")'
 
 # The org rules load into every session: keep them to the README's 40–80 lines (#23, #58; 80 since they became the one copy, setkernel/hq#1521).
