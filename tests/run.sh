@@ -92,6 +92,18 @@ expect 0 "true" "Better Auth's official skills are enabled from better-auth/skil
   settings_key '.extraKnownMarketplaces["better-auth-agent-skills"].source.repo == "better-auth/skills" and .enabledPlugins["auth-skills@better-auth-agent-skills"] == true'
 expect 0 "true" "the plugin serves the Better Auth and Cloudflare docs MCP servers" -- \
   jq -e '.mcpServers["better-auth-docs"].url == "https://mcp.better-auth.com/mcp" and .mcpServers["cloudflare-docs"].url == "https://docs.mcp.cloudflare.com/mcp"' "$root/plugins/setkernel/.mcp.json"
+# Hardening (#103: #89, #90): bypass mode off, only listed MCP servers, the OS sandbox with a network
+# allowlist, and only managed permission rules. Each plugin docs server stays on the MCP allowlist.
+expect 0 '"disable"' "bypass permissions mode is disabled" -- settings_key .permissions.disableBypassPermissionsMode
+expect 0 "true" "only managed permission rules apply" -- settings_key '.allowManagedPermissionRulesOnly == true'
+expect 0 "true" "the sandbox is on, fails closed and auto-allows sandboxed Bash" -- \
+  settings_key '.sandbox | .enabled == true and .failIfUnavailable == true and .autoAllowBashIfSandboxed == true'
+expect 0 "true" "the network allowlist names GitHub, npm, Infisical, OTel, Cloudflare and Anthropic" -- \
+  settings_key '.sandbox.network.allowedDomains as $d | ["github.com", "registry.npmjs.org", "app.infisical.com", "sk-obs02.int.setkernel.net", "api.cloudflare.com", "*.anthropic.com"] | all(. as $x | $d | index($x))'
+expect 0 "true" "the sandbox denies reading ~/.ssh" -- settings_key '.sandbox.filesystem.denyRead | index("~/.ssh") != null'
+expect 0 "true" "the plugin's docs MCP servers are on allowedMcpServers" -- \
+  jq -e --slurpfile s "$root/managed/settings.json" '[.mcpServers[].url] | all(. as $u | $s[0].allowedMcpServers | any(.serverUrl as $p | $p and ($u | test("^" + ($p | gsub("[.]"; "\\.") | gsub("[*]"; ".*")) + "$"))))' "$root/plugins/setkernel/.mcp.json"
+expect 0 "true" "Svelte's plugin server is on allowedMcpServers" -- settings_key '.allowedMcpServers | any(.serverName == "svelte")'
 
 # The org rules load into every session: keep them to the README's 40–80 lines (#23, #58; 80 since they became the one copy, setkernel/hq#1521).
 expect 0 "" "the org rules stay within 80 lines" -- test "$(wc -l <"$root/rules/org-rules.md")" -le 80

@@ -86,6 +86,36 @@ git guard covers only the git commands a text rule can't pin down. The other hoo
 - The git guard splits command lines on newlines too, so a multi-line commit message, PR body or
   heredoc with a line that starts `git reset --hard` or `git clean -f` is blocked: reword the line.
 
+### The OS sandbox, bypass mode and MCP servers (#103)
+Rules that match command text are a speed bump. The OS sandbox is a wall, so every interactive session runs in it
+(Raghav, 2026-12-03, setkernel/hq#2193; #89, #90):
+- **`sandbox`**: Bash commands run in the OS sandbox (Seatbelt on macOS, bubblewrap and socat on Linux).
+  `failIfUnavailable` stops the session instead of running unsandboxed when the sandbox can't start.
+  `autoAllowBashIfSandboxed` runs sandboxed commands without a prompt, because the sandbox bounds them.
+  `allowUnsandboxedCommands` lets a command that needs to run outside the sandbox ask first, through the normal
+  permission prompt. Nothing runs outside it without asking.
+- **`sandbox.network.allowedDomains`**: sandboxed commands reach only GitHub, the package registries (npm, PyPI,
+  crates.io, Go, Packagist), Infisical, the OTel collector, Cloudflare's API, Anthropic and the two docs MCP hosts.
+  A command that needs another host prompts for it.
+- **`sandbox.filesystem.denyRead`**: sandboxed commands can't read SSH keys or the cloud CLIs' credentials (`~/.ssh`,
+  `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.kube`, `~/.gnupg`, `~/.docker/config.json`). `gh` keeps `~/.config/gh`, so git's `gh` credential helper
+  still works over HTTPS. Git over SSH from inside the sandbox doesn't: use HTTPS, or answer the prompt.
+- **`allowManagedPermissionRulesOnly`**: only the allow, ask and deny rules here apply. A person's or a repo's own
+  `permissions.allow` is ignored, so nobody widens the policy for themselves. The managed `permissions.allow` covers
+  the safe inner loop so sessions don't drown in prompts: read-only git, `gh issue` and `gh pr` `view` and `list`,
+  `make check`, `make check-diff` and the common test commands.
+- **`permissions.disableBypassPermissionsMode: "disable"`**: `--dangerously-skip-permissions` and bypass mode are
+  refused. Bypass mode turns off every prompt and deny rule. Unattended runs use auto mode instead (below).
+- **`allowedMcpServers`**: only the listed MCP servers load: Svelte's plugin server (`svelte`) and the plugin's
+  Better Auth and Cloudflare docs servers, by URL. A server someone adds with `claude mcp add` or a repo's
+  `.mcp.json` does not load. This guards against a poisoned or swapped tool server.
+
+**What changes for people:** Bash commands that stay in the repo and on the hosts above no longer prompt. A command
+that reaches another host, or a file outside the sandbox's reach, prompts or fails. Your own allow rules and
+MCP servers stop applying. To ask for an addition (a host, a command, an MCP server), open an issue in this repo:
+name it, say what needs it, and add it to `managed/settings.base.json` in the PR. It takes effect once Raghav
+repastes the console settings.
+
 ### Locks that belong in the VM policy file, not here
 The console can't target groups, so anything placed there also binds the humans' Macs. These go in
 the VM-only policy file (setkernel/hq#186); `managedSourcesBehavior: "merge"` in these settings makes
