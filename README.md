@@ -13,19 +13,21 @@ from `main`; every merge needs Raghav's code-owner approval.
 | --- | --- |
 | `.claude-plugin/marketplace.json` | The `setkernel` marketplace. It lists one plugin. |
 | `plugins/setkernel/` | The org plugin: skills `verify`, `review-blockers`, `ship-pr`, `request-review`; subagents `explorer`, `reviewer`; POSIX-shell hooks: `SessionStart` session context, the git guard (`PreToolUse` on Bash, see below), a `PreToolUse` guard that denies remote D1 writes (always on: it has no env switch), the opt-in `Stop` verify gate and the `ConfigChange` settings-change audit; `.mcp.json`: the vendor-hosted, account-free docs MCP servers no vendor plugin ships alone, Better Auth's and Cloudflare's (#116; servers that act on an account stay out). `plugin.json` has no `version`, so every commit on `main` is a release. |
-| `rules/org-rules.md` | **The one source of the org rules.** Every session gets them as `claudeMd` in the managed settings; a repo's `AGENTS.md` header links to setkernel/hq's `docs/repo-standard.md`, not to this file. |
+| `rules/core.md`, `rules/index.md` | **The sources of the org rules** (#81). The core (at most 1.5 KB) is `claudeMd` in the managed settings; the index is printed into every session by the plugin's SessionStart hook and names the procedure skills (`tracking`, `filing`, `merging`, `signing`, `version-holds`, `fonts`). A repo's `AGENTS.md` header links to setkernel/hq's `docs/repo-standard.md`, not to these files. |
+| `rules/org-rules.md`, `rules/org-rules.sha256` | Generated. The core plus the index, the rules seat runs and the Lead read, and its content digest (`sha256sum -c` in `rules/`). |
 | `managed/settings.base.json` | Hand-edited part of the server-managed settings: the org `permissions.deny` list, the marketplaces and enabled plugins (ours, plus Svelte's official plugin from `sveltejs/ai-tools` and Better Auth's official skills from `better-auth/skills`, #116), org-only hooks (`allowManagedHooksOnly`), merging with the VMs' policy file (`managedSourcesBehavior: "merge"`), login, update and retention policy, and the Claude Code telemetry `env` (metrics, events and traces by OTLP to sk-obs02's collector, which feeds OpenObserve; content redacted; setkernel/hq#90). |
 | `managed/settings.json` | Generated. The draft JSON Raghav pastes into the Claude org console (server-managed settings). |
 | `bin/generate` | The generator (POSIX sh + `jq`). |
 | `policy/versions.json` | **The one source of the org version holds** (TypeScript, PHPCS, …). |
-| `plugins/setkernel/policy/holds.md` | Generated. The holds as text; the plugin's SessionStart hook prints it into every Claude session. |
+| `plugins/setkernel/policy/holds.md`, `plugins/setkernel/policy/index.md` | Generated. The holds as text and a copy of the rules index; the plugin's SessionStart hook prints both into every Claude session. |
 | `tests/run.sh` | Tests for the generator, the session hook, the verify gate, the D1 guard, the settings-change audit and the request-review skill. |
 
 In Claude Code the plugin's components are namespaced: `/setkernel:verify`, `setkernel:reviewer`.
 
 ## Change the org rules, the deny list or the plugin
 
-1. Edit `rules/org-rules.md` (keep it about 40–80 lines: it is loaded into every Claude session),
+1. Edit `rules/core.md` (at most 1.5 KB; a change to it needs Raghav's console paste), `rules/index.md`
+   (the hook's whole output stays under 10,000 characters), a procedure skill,
    `managed/settings.base.json`, or the files under `plugins/setkernel/`.
 2. Run `bin/generate`, then `tests/run.sh`. Commit the generated files with the change;
    `bin/generate --check` must print "generated files are current".
