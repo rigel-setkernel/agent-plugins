@@ -39,29 +39,47 @@ run_sh() {
 expect 0 "generated files are current" "committed generated files are current" -- run_sh "$root/bin/generate" --check
 cp -R "$root" "$tmp/copy"
 rm -rf "$tmp/copy/.git"
-printf '\nOne more rule.\n' >>"$tmp/copy/rules/org-rules.md"
+printf '\nOne more rule.\n' >>"$tmp/copy/rules/core.md"
 expect 1 "stale: managed/settings.json" "a rules edit without regenerating is drift" -- run_sh "$tmp/copy/bin/generate" --check
 expect 0 "wrote managed/settings.json" "regenerating writes the settings" -- run_sh "$tmp/copy/bin/generate"
 expect 0 "generated files are current" "after regenerating there is no drift" -- run_sh "$tmp/copy/bin/generate" --check
 expect 0 "One more rule.\"" "claudeMd carries the new rule" -- jq .claudeMd "$tmp/copy/managed/settings.json"
+# One rules release (#81): claudeMd is the core only, org-rules.md is the core plus the index, and its digest checks.
+expect 0 "true" "claudeMd is rules/core.md only" -- \
+  jq -e --rawfile c "$root/rules/core.md" '.claudeMd == ($c | sub("\n+$"; ""))' "$root/managed/settings.json"
+expect 0 "org-rules.md: OK" "rules/org-rules.sha256 is the digest of rules/org-rules.md" -- \
+  sh -c "cd '$root/rules' && if command -v sha256sum >/dev/null; then sha256sum -c org-rules.sha256; else shasum -a 256 -c org-rules.sha256; fi"
+expect 0 "One more rule." "regenerating carries a core edit into org-rules.md" -- grep -F "One more rule." "$tmp/copy/rules/org-rules.md"
+expect 0 "" "the core rules stay within 1.5 KB" -- test "$(wc -c <"$root/rules/core.md")" -le 1536
 # A forceLoginOrgUUID placeholder never reaches the pasted file; a filled-in UUID does.
 expect 1 "" "managed/settings.json holds no REPLACE_WITH_ placeholder" -- grep -q REPLACE_WITH_ "$root/managed/settings.json"
 jq '.forceLoginOrgUUID = "00000000-0000-0000-0000-000000000000"' "$root/managed/settings.base.json" >"$tmp/copy/managed/settings.base.json"
 expect 0 "wrote managed/settings.json" "a filled-in org UUID regenerates the settings" -- run_sh "$tmp/copy/bin/generate"
 expect 0 "00000000-0000-0000-0000-000000000000" "the filled-in org UUID is in the settings" -- jq -r .forceLoginOrgUUID "$tmp/copy/managed/settings.json"
 
+# The rules release: org-rules.md (core and index) and the procedure skills the index names (#81).
+skills='tracking filing merging signing version-holds fonts'
+all_rules() {
+  cat "$root/rules/org-rules.md"
+  for s in $skills; do cat "$root/plugins/setkernel/skills/$s/SKILL.md"; done
+}
+# Since #81 the claudeMd checks below read the whole release (org-rules.md and these skills); claudeMd is the core.
+for s in $skills; do
+  expect 0 "^name: $s\$" "the $s skill exists under its own name" -- cat "$root/plugins/setkernel/skills/$s/SKILL.md"
+  expect 0 "" "the index names the $s skill and when it applies" -- grep -qF -- "- \`$s\`: " "$root/rules/index.md"
+done
 # The committed org rules give each Claude environment its branch prefix and signature (#16).
 for marker in '`raghav-dev/<topic>`, `— raghav-dev`' '`claude/<topic>`, `— Claude Cloud`' '`lead/<topic>`, `— Claude Lead`' '`agent/<issue>-<slug>`'; do
-  expect 0 "$marker" "claudeMd's Who did it names $marker" -- jq -r .claudeMd "$root/managed/settings.json"
+  expect 0 "$marker" "claudeMd's Who did it names $marker" -- all_rules
 done
 
 # The committed org rules carry the self-hosted Google Fonts rule (#20).
 for marker in '## Fonts' 'self-hosted' '`fonts.googleapis.com`' '`FONTCONFIG_FILE`' 'Arimo for Arial'; do
-  expect 0 "$marker" "claudeMd's Fonts names $marker" -- jq -r .claudeMd "$root/managed/settings.json"
+  expect 0 "$marker" "claudeMd's Fonts names $marker" -- all_rules
 done
 
 # Native Apple apps are exempt from the Fonts rule, without naming a private repo (#58).
-expect 0 "Native Apple apps are exempt" "claudeMd exempts native Apple apps from the Fonts rule" -- jq -r .claudeMd "$root/managed/settings.json"
+expect 0 "Native Apple apps are exempt" "claudeMd exempts native Apple apps from the Fonts rule" -- all_rules
 
 # The version pin and console locks from the #23 research amendments.
 settings_key() { jq -e "$1" "$root/managed/settings.json"; }
@@ -113,7 +131,7 @@ for marker in '## Filing work' '`agent-ready`' '`## Why`' '`## Acceptance criter
   '`## Risk class` (normal, or owner when it touches an owner path)' 'setkernel/hq for cross-repo or infra work' 'on board 6' '`owner` when only Raghav can do it' \
   'Cloud sessions (`CLAUDE_CODE_REMOTE=true`)' '`gh api -X POST repos/{o}/{r}/issues`' \
   "intake repository named in the session's environment instructions" 'never push to the default branch'; do
-  expect 0 "" "org-rules.md names $marker" -- grep -qF -- "$marker" "$root/rules/org-rules.md"
+  expect 0 "" "org-rules.md names $marker" -- sh -c 'cat "$@" | grep -qF -- "$0"' "$marker" "$root/rules/org-rules.md" "$root/plugins/setkernel/skills/filing/SKILL.md"
 done
 # The rules are public: every setkernel/<name> they name is on this list (agent-plugins, and hq, which is private but
 # named on purpose), so no other private repo is named (decision 0007, never public). orgs/setkernel/... is the org.
@@ -128,26 +146,36 @@ unlisted_repos() {
   echo "none unlisted"
 }
 expect 0 "^none unlisted$" "the org rules name no setkernel repo outside the allowed list" -- unlisted_repos "$root/rules"
+for s in $skills; do
+  expect 0 "^none unlisted$" "the $s skill names no setkernel repo outside the allowed list" -- unlisted_repos "$root/plugins/setkernel/skills/$s"
+done
+# The lines every session needs from hq's docs/ai-way.md (#92).
+for marker in 'each acceptance item names its proof: a command and its expected result, a screenshot, or a live check' \
+  'A bug fix commits a failing test first, then the fix without changing that test.' \
+  "A mistake that reviewers flag twice becomes a line in the repo's \`AGENTS.md\`, which stays under about a page." \
+  'How setkernel uses agents and builds AI features: setkernel/hq `docs/ai-way.md`.'; do
+  expect 0 "" "the index names: $marker" -- grep -qiF -- "$marker" "$root/rules/index.md"
+done
 printf 'Apps: setkernel/Example-App, https://github.com/setkernel/hq, setkernel/<repo>#N, lyra-setkernel.\n' >>"$tmp/copy/rules/org-rules.md"
 expect 1 "^unlisted: setkernel/example-app$" "a repo name outside the allowed list is caught" -- unlisted_repos "$tmp/copy/rules"
 # The committed org rules carry the gate rule: one seat approval, two on an owner path, Raghav's on owner-review paths (decision 0012).
 for marker in 'only the gate Worker merges' 'a seat other than the author approved its head' \
   'an owner-path PR needs two such seats' 'workers/gate/src/rule.ts' "also needs Raghav's approving review" 'Never review or merge your own work' \
   'counts as a seat reviewer' 'workers/gate/README.md'; do
-  expect 0 "$marker" "claudeMd's Changes names $marker" -- jq -r .claudeMd "$root/managed/settings.json"
+  expect 0 "$marker" "claudeMd's Changes names $marker" -- all_rules
 done
 expect 1 '^0$' "claudeMd drops the old review-before-merge rule" -- \
-  sh -c "jq -r .claudeMd '$root/managed/settings.json' | grep -c 'review before merge'"
+  sh -c "cat '$root/rules/org-rules.md' '$root'/plugins/setkernel/skills/*/SKILL.md | grep -c 'review before merge'"
 # Decision 0008, the allow-test-changes rule and the account rules (#36), and its no-ticking exception (#52).
 for marker in 'Every secret lives in Infisical' 'named with its reason (decision 0008)' 'No paid App is ever installed' \
   'A revert is a new forward commit' "made only on Raghav's word" '`allow-test-changes: <reason>`' \
   'Only Raghav$' 'never add, edit or remove it' '(vega-, rigel-, lyra-, orion-setkernel) is a real person' \
   'only they and their own agent use it' "acts on Raghav's login, so it never posts \`/approve <sha>\` or an APPROVE review" \
   'only comment progress: any body edit, a tick too, voids it'; do
-  expect 0 "$marker" "claudeMd names $marker" -- jq -r .claudeMd "$root/managed/settings.json"
+  expect 0 "$marker" "claudeMd names $marker" -- all_rules
 done
 expect 1 '^0$' "claudeMd drops Cloudflare or the vault as the home of secrets" -- \
-  sh -c "jq -r .claudeMd '$root/managed/settings.json' | grep -c 'Cloudflare or the vault'"
+  sh -c "cat '$root/rules/org-rules.md' '$root'/plugins/setkernel/skills/*/SKILL.md | grep -c 'Cloudflare or the vault'"
 
 expect 1 "stale: plugins/setkernel/policy/holds.md" "a policy edit without regenerating is drift" -- \
   sh -c "jq '.holds[0].summary = \"changed\"' '$tmp/copy/policy/versions.json' >'$tmp/v.json' && mv '$tmp/v.json' '$tmp/copy/policy/versions.json' && sh '$tmp/copy/bin/generate' --check"
@@ -351,6 +379,19 @@ for pattern in "^# Session context (setkernel plugin)" "^- Follow the setkernel 
 done
 expect 1 "" "outside a work tree the hook leaves out the branch and working-tree lines" -- \
   sh -c "env GIT_CEILING_DIRECTORIES='$tmp' CLAUDE_PROJECT_DIR='$hookdir' sh '$root/plugins/setkernel/hooks/session-context.sh' | grep -E '^- (Branch|Working tree)'"
+expect 0 "^## Tracking work (mandatory)" "the session hook prints the org rules index" -- hook_out "$root"
+# The hook's output reaches the session only under Claude Code's 10,000-character cap (#81): try a busy work
+# tree (more changed paths than the hook lists, long names, a long branch and subject). wc -c counts bytes, >= chars.
+busy=$tmp/busyrepo
+mkdir -p "$busy" && git -C "$busy" init -q
+long=$(printf 'a-long-directory-name-%s/' 1 2 3)
+mkdir -p "$busy/$long"
+i=0
+while [ "$i" -lt 30 ]; do i=$((i + 1)); : >"$busy/$long/a-long-file-name-for-the-cap-check-number-$i.txt"; done
+git -C "$busy" checkout -q -b "agent/110-$(printf 'x%.0s' $(seq 1 120))"
+git -C "$busy" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m "$(printf 'subject %.0s' $(seq 1 30))"
+hook_bytes() { env CLAUDE_PROJECT_DIR="$busy" sh "$root/plugins/setkernel/hooks/session-context.sh" | wc -c | tr -d ' '; }
+expect 0 "" "the session hook's output stays under 10,000 characters in a busy work tree" -- test "$(hook_bytes)" -lt 10000
 rm "$tmp/copy/plugins/setkernel/policy/holds.md"
 expect 0 "Follow the setkernel org rules" "without holds.md the hook still exits 0" -- hook_out "$tmp/copy"
 expect 1 "" "without holds.md the hook prints nothing after the org-rules line" -- \

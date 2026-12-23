@@ -7,7 +7,7 @@ secrets, branches and commits, the end-of-run report) come from setkernel's cent
 
 ## What this repo is
 The centre of setkernel's agent setup: the `setkernel` Claude Code plugin and its marketplace, the
-org rules (`rules/org-rules.md`), and the source of the server-managed settings.
+org rules (`rules/core.md` and `rules/index.md`), and the source of the server-managed settings.
 Public on purpose so sessions and CI read it without credentials.
 
 ## Commands
@@ -41,7 +41,8 @@ the Claude org console. No secrets or Infisical values are involved.
   write access (#116). On the VMs `strictPluginOnlyCustomization` loads MCP servers only from plugins, so a repo's
   `.mcp.json` doesn't reach them: an org-wide server belongs here.
 - `.claude-plugin/marketplace.json`: the `setkernel` marketplace; lists the one plugin.
-- `rules/org-rules.md`: the one source of the org rules (becomes `claudeMd` in managed settings).
+- `rules/core.md`: the core org rules (becomes `claudeMd` in managed settings); `rules/index.md`: the index the
+  SessionStart hook prints, naming the procedure skills (`tracking`, `filing`, `merging`, `signing`, `version-holds`, `fonts`).
 - `managed/settings.base.json`: hand-edited part of the managed settings (`permissions.deny`,
   marketplaces, enabled plugins: ours plus the vendors' own Svelte and Better Auth plugins, first-party only).
 - `bin/generate`: builds the generated files below from those sources.
@@ -49,7 +50,8 @@ the Claude org console. No secrets or Infisical values are involved.
   request-review helper.
 
 ## Traps and don't-touch
-- Generated, never edit by hand: `managed/settings.json` and `plugins/setkernel/policy/holds.md`.
+- Generated, never edit by hand: `managed/settings.json`, `rules/org-rules.md` (core plus index, which hq's runs fetch),
+  `rules/org-rules.sha256`, `plugins/setkernel/policy/holds.md` and `plugins/setkernel/policy/index.md`.
   Edit the source, run `bin/generate`, commit both.
 - This repo is public: no secrets, personal data or personas, ever. `rules/` names no private repo
   but hq: `tests/run.sh` fails on a `setkernel/<name>` outside its `allowed_repos` list (decision 0007).
@@ -71,6 +73,7 @@ the Claude org console. No secrets or Infisical values are involved.
   every run ("token could not be validated"). Pasted on 2026-11-01, it stopped every VM within minutes.
   Pin a person's own machine to the Team org with a device file instead. If the key is ever a
   `REPLACE_WITH_` placeholder, `bin/generate` leaves it out of `managed/settings.json` and prints a note.
-- Keep `rules/org-rules.md` to about 40–80 lines (`tests/run.sh` fails above 80; one copy for every session and run, setkernel/hq#1521): it is loaded into every Claude session.
+- Keep `rules/core.md` within 1.5 KB and the SessionStart hook's output under 10,000 characters, and `rules/org-rules.md` within 80 lines
+  (`tests/run.sh` fails past each; setkernel/hq#1521, #81): they load into every Claude session. A procedure goes in a skill the index names.
 - Don't add a `version` to `plugin.json`; without it every commit on `main` is a release.
 - A change to the plugin hits every seat on merge; test it here first.

@@ -1,8 +1,11 @@
 #!/bin/sh
 # Generate everything derived from the org rules and the plugin, from one source each:
 #
-#   rules/org-rules.md + managed/settings.base.json -> managed/settings.json (claudeMd + the rest)
-#   policy/versions.json                            -> plugins/setkernel/policy/holds.md (session context)
+#   rules/core.md + managed/settings.base.json -> managed/settings.json (claudeMd is the core only)
+#   rules/core.md + rules/index.md             -> rules/org-rules.md (the release seat runs and the Lead read)
+#                                                 and rules/org-rules.sha256 (its content digest)
+#   rules/index.md                             -> plugins/setkernel/policy/index.md (session context)
+#   policy/versions.json                       -> plugins/setkernel/policy/holds.md (session context)
 #
 # Usage: bin/generate           write the files
 #        bin/generate --check   write nothing; exit 1 and show a diff if any file is stale
@@ -20,11 +23,11 @@ command -v jq >/dev/null 2>&1 || { echo "bin/generate: needs jq" >&2; exit 2; }
 
 policy_url=https://github.com/setkernel/agent-plugins/blob/main/policy/versions.json
 
-# (a) The server-managed settings: claudeMd is rules/org-rules.md verbatim (minus the final newline).
+# (a) The server-managed settings: claudeMd is rules/core.md verbatim (minus the final newline).
 # A forceLoginOrgUUID still holding its REPLACE_WITH_ placeholder is left out: pasted, it would lock
 # every seat out, while a missing key only leaves the login unforced.
 render_settings() {
-  jq -n --rawfile md "$root/rules/org-rules.md" --slurpfile base "$root/managed/settings.base.json" \
+  jq -n --rawfile md "$root/rules/core.md" --slurpfile base "$root/managed/settings.base.json" \
     '{claudeMd: ($md | sub("\n+$"; ""))} + $base[0]
      | if (.forceLoginOrgUUID // "" | startswith("REPLACE_WITH_")) then del(.forceLoginOrgUUID) else . end'
 }
@@ -40,13 +43,22 @@ render_holds() {
   ' "$root/policy/versions.json"
 }
 
+# (c) The digest of the rules release, in `sha256sum -c` form (run it in rules/). macOS has shasum, not sha256sum.
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi
+}
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 render_settings >"$tmp/settings.json"
 render_holds >"$tmp/holds.md"
+{ cat "$root/rules/core.md"; echo; cat "$root/rules/index.md"; } >"$tmp/org-rules.md"
+printf '%s  org-rules.md\n' "$(sha256 "$tmp/org-rules.md" | cut -d' ' -f1)" >"$tmp/org-rules.sha256"
+cp "$root/rules/index.md" "$tmp/index.md"
 
 stale=0
-for pair in "settings.json:managed/settings.json" "holds.md:plugins/setkernel/policy/holds.md"; do
+for pair in "settings.json:managed/settings.json" "holds.md:plugins/setkernel/policy/holds.md" \
+  "org-rules.md:rules/org-rules.md" "org-rules.sha256:rules/org-rules.sha256" "index.md:plugins/setkernel/policy/index.md"; do
   src=$tmp/${pair%%:*}
   dest=${pair#*:}
   if [ "$mode" = --check ]; then
