@@ -390,6 +390,11 @@ i=0
 while [ "$i" -lt 30 ]; do i=$((i + 1)); : >"$busy/$long/a-long-file-name-for-the-cap-check-number-$i.txt"; done
 git -C "$busy" checkout -q -b "agent/110-$(printf 'x%.0s' $(seq 1 120))"
 git -C "$busy" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m "$(printf 'subject %.0s' $(seq 1 30))"
+# Staged, so git status lists 30 paths, not one untracked directory.
+git -C "$busy" add -A
+busy_out() { env CLAUDE_PROJECT_DIR="$busy" sh "$root/plugins/setkernel/hooks/session-context.sh"; }
+expect 0 "Working tree: 30 changed path" "the busy work tree has 30 changed paths" -- busy_out
+expect 0 "15 more (git status --short)" "the hook lists 15 paths and the more line in the busy work tree" -- busy_out
 hook_bytes() { env CLAUDE_PROJECT_DIR="$busy" sh "$root/plugins/setkernel/hooks/session-context.sh" | wc -c | tr -d ' '; }
 expect 0 "" "the session hook's output stays under 10,000 characters in a busy work tree" -- test "$(hook_bytes)" -lt 10000
 rm "$tmp/copy/plugins/setkernel/policy/holds.md"
