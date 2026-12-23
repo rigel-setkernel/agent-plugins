@@ -8,7 +8,7 @@ description: setkernel's org version holds and how to respect them. Use before a
 1. Read the holds: the session context lists them under "Version holds (setkernel org policy)"; the source is
    https://github.com/setkernel/agent-plugins/blob/main/policy/versions.json.
 2. Never raise a held dependency past its hold anywhere: package.json and lockfiles, `.nvmrc`, `engines`,
-   `actions/setup-node`, Docker images, the runner image. A transitive upgrade that crosses a hold counts too.
+   `actions/setup-node`, Docker images, the runner image.
 3. A hold changes only when Raghav updates the source. To propose lifting one, open an issue in setkernel/hq
-   (the `filing` skill), saying what the hold's "lifts when" condition now shows.
+   (the `filing` skill).
 4. No Dependabot (2026-12-11): raise a dependency on purpose, in one PR.
